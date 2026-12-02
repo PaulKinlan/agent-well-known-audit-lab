@@ -38,23 +38,23 @@
       <p class="kicker">Track 9 · Agent Bridges &amp; Discovery · Cloudflare Worker + SQLite Durable Object</p>
       <h1 id="page-title">Agent Well-Known Audit Lab</h1>
       <p class="lede">
-        <strong>Problem &amp; Hypothesis:</strong> Publishing <code>/.well-known/*</code> files without durable signing keys, exact MIME types, and cryptographic checks produces silent failures—isolate-local key drift breaks RFC 9421 verification, SPA routers mask missing files as HTTP 200 HTML soft-404s, and stale <code>SKILL.md</code> digests fail integrity checks. Persisting Ed25519 keys in a SQLite Durable Object and running real WebCrypto verification against 12 live non-stub endpoints catches all five failure classes deterministically.
+        Websites publish machine-readable files under standard <a href="https://www.rfc-editor.org/rfc/rfc8615" target="_blank" rel="noopener noreferrer">RFC 8615 <code>/.well-known/</code></a> and root paths so automated clients can discover APIs, <a href="https://www.rfc-editor.org/rfc/rfc9728" target="_blank" rel="noopener noreferrer">OAuth RFC 9728</a> auth servers, <a href="https://datatracker.ietf.org/doc/draft-meunier-http-message-signatures-directory/" target="_blank" rel="noopener noreferrer">RFC 9421 Bot Auth Directory</a> keys, and <a href="https://datatracker.ietf.org/wg/aipref/about/" target="_blank" rel="noopener noreferrer">IETF <code>aipref</code></a> usage rules without scraping HTML. In practice, discovery breaks silently when SPA routers return HTTP 200 HTML for missing files, ephemeral keys reset across serverless restarts, or skill hashes go stale. This lab hosts all 12 endpoints on a persistent <a href="https://developers.cloudflare.com/durable-objects/" target="_blank" rel="noopener noreferrer">Durable Object</a> key store alongside 5 broken test fixtures and an SSRF-hardened verifier.
       </p>
     </section>
 
-    <section class="why-callout" aria-label="Falsifiable hypothesis signals and starting steps">
+    <section class="why-callout" aria-label="Why this matters, what it opens up, and how the tests work">
       <div class="why-callout-grid">
         <div class="why-callout-item">
-          <span class="why-label">Confirm signal</span>
-          <p>Auditing this Worker passes all 12 live endpoints, verifies RFC 9421 Ed25519 <code>Signature</code> + <code>Content-Digest</code> against the SQLite DO JWK directory, matches <code>SKILL.md</code> SHA-256 bytes, and passes HTTP <code>QUERY</code>; all 5 broken fixtures fail with specific fault codes.</p>
+          <span class="why-label">Why this matters</span>
+          <p>Checking <code>res.ok</code> is not enough: catch-all HTML routes mask missing manifests as <code>200 OK</code>, recycled serverless isolates break <a href="https://www.rfc-editor.org/rfc/rfc9421" target="_blank" rel="noopener noreferrer">RFC 9421</a> signatures, and unverified redirect chains can leak internal network addresses.</p>
         </div>
         <div class="why-callout-item">
-          <span class="why-label">Security boundary</span>
-          <p><code>POST /api/audit</code> enforces a strict public-HTTPS-only SSRF guard: private IPv4/IPv6 ranges, loopback, cloud metadata (<code>169.254.169.254</code>), non-HTTPS schemes, and redirect hops into private networks fail closed with HTTP <code>400</code>.</p>
+          <span class="why-label">What this opens up</span>
+          <p>Reliable machine-readable discovery across 12 <code>/.well-known/</code> and root conventions, where automated clients verify cryptographic signatures, exact <code>SKILL.md</code> SHA-256 digests, and <a href="https://datatracker.ietf.org/doc/draft-ietf-httpbis-safe-method-w-body/" target="_blank" rel="noopener noreferrer">HTTP <code>QUERY</code></a> filters before trusting a site.</p>
         </div>
         <div class="why-callout-item">
-          <span class="why-label">What to try first</span>
-          <p>Run <strong>Audit This Live Worker</strong>, trigger the <strong>5-Fixture Failure Gauntlet</strong> to observe every fault detector, then test <strong>HTTP QUERY + SSRF Blocks</strong> and independent browser-side WebCrypto verification.</p>
+          <span class="why-label">How the tests work</span>
+          <p>First run <strong>Audit This Live Worker</strong> to pass all 12 live endpoints, then run the <strong>5 Broken Fixtures</strong> gauntlet to trigger every fault code, and finish with the <strong>HTTP QUERY + SSRF</strong> check plus independent browser WebCrypto verification.</p>
         </div>
       </div>
     </section>
@@ -73,9 +73,9 @@
       </div>
       <div class="try-grid">
         <article class="try-card">
-          <h3>1. Audit This Live Worker (12 Endpoints)</h3>
+          <h3>1. Check All 12 Live Discovery Files</h3>
           <p>
-            Audits all 12 non-stub endpoints hosted directly on this Worker, verifies persistent SQLite DO Ed25519 signatures via WebCrypto, checks exact <code>SKILL.md</code> SHA-256 bytes, and probes HTTP <code>QUERY</code>.
+            Audits all 12 real endpoints on this Worker, verifies Ed25519 signatures from the persistent Durable Object key store, matches <code>SKILL.md</code> SHA-256 bytes, and probes HTTP <code>QUERY</code>.
           </p>
           <div class="try-actions">
             <button type="button" id="try-audit-self" class="primary-btn">Audit This Live Worker</button>
@@ -83,9 +83,9 @@
         </article>
 
         <article class="try-card">
-          <h3>2. Run All 5 Intentionally Broken Fixtures</h3>
+          <h3>2. Catch All 5 Broken Configurations</h3>
           <p>
-            Audits <code>/fixtures/soft-404</code>, <code>bad-digest</code>, <code>bad-sig</code>, <code>bad-mime</code>, and <code>redirect-loop</code> to prove the auditor catches SPA HTML traps, stale SHA-256 digests, tampered Ed25519 signatures, wrong MIME types, and circular/SSRF redirects.
+            Runs the auditor against 5 intentionally broken routes to confirm it flags HTML soft-404 pages, stale file hashes, tampered signatures, wrong MIME types, and redirect loops.
           </p>
           <div class="try-actions">
             <button type="button" id="try-fixture-gauntlet" class="primary-btn">Run 5-Fixture Gauntlet</button>
@@ -93,9 +93,9 @@
         </article>
 
         <article class="try-card">
-          <h3>3. Probe HTTP QUERY &amp; SSRF Blocks</h3>
+          <h3>3. Test HTTP QUERY &amp; Private-IP Blocks</h3>
           <p>
-            Sends a live <code>QUERY /api/skills/query</code> request with JSON filter payload and tests 4 blocked SSRF targets (<code>127.0.0.1</code>, <code>169.254.169.254</code>, <code>[::1]</code>, <code>file:///etc/passwd</code>).
+            Sends a live <code>QUERY /api/skills/query</code> filter request and attempts 4 private/local targets (<code>127.0.0.1</code>, <code>169.254.169.254</code>, <code>[::1]</code>, <code>file:///etc/passwd</code>) to verify HTTP <code>400</code> blocks.
           </p>
           <div class="try-actions">
             <button type="button" id="try-query-ssrf" class="primary-btn">Run HTTP QUERY + SSRF Suite</button>
@@ -107,9 +107,9 @@
     <section class="panel" aria-labelledby="auditor-heading">
       <div class="panel-header">
         <div>
-          <h2 id="auditor-heading">SSRF-Hardened Discovery &amp; WebCrypto Auditor (<code>POST /api/audit</code>)</h2>
+          <h2 id="auditor-heading">Discovery &amp; Signature Auditor (<code>POST /api/audit</code>)</h2>
           <p class="panel-sub">
-            Select this Worker, any of the 5 local broken fixtures, or a public <code>https://</code> origin. Click any audited endpoint row to inspect headers, RFC 9421 signature base, and body preview.
+            Pick this Worker, a broken test fixture, or any public <code>https://</code> site, then click any row to inspect its headers, signature check, and body.
           </p>
         </div>
         <span id="audit-overall-pill" class="pill pill-neutral">Idle</span>
@@ -241,8 +241,8 @@
         <article class="panel" aria-labelledby="wire-detail-heading">
           <div class="panel-header">
             <div>
-              <h2 id="wire-detail-heading">Selected Endpoint Wire &amp; WebCrypto Inspector</h2>
-              <p id="selected-endpoint-label" class="panel-sub">Select any row in the Audit table or a live endpoint chip to inspect headers and payload.</p>
+              <h2 id="wire-detail-heading">Endpoint Headers &amp; Signature Inspector</h2>
+              <p id="selected-endpoint-label" class="panel-sub">Click any row in the audit table or a live endpoint card to view its raw headers and verification trace.</p>
             </div>
             <span id="selected-endpoint-pill" class="pill pill-neutral">No Selection</span>
           </div>
@@ -262,10 +262,10 @@
         <article class="panel" aria-labelledby="browser-verify-heading">
           <div class="panel-header">
             <div>
-              <h2 id="browser-verify-heading">Persistent Durable Object Key &amp; Browser WebCrypto Proof</h2>
-              <p class="panel-sub"><code>WellKnownKeyStore</code> SQLite Durable Object keeps one Ed25519 keypair stable across Worker isolates.</p>
+              <h2 id="browser-verify-heading">Independent Browser Signature Check</h2>
+              <p class="panel-sub">Verify the Worker's persistent <code>WellKnownKeyStore</code> Ed25519 signature and <code>SKILL.md</code> hash directly inside your browser tab.</p>
             </div>
-            <button type="button" id="browser-verify-btn" class="primary-btn">Verify Directly in Browser WebCrypto</button>
+            <button type="button" id="browser-verify-btn" class="primary-btn">Verify in Browser WebCrypto</button>
           </div>
           <pre tabindex="0" class="code-view compact-pre"><code id="browser-verify-output" data-lang="wire">Loading persistent Durable Object key metadata from /api/meta…</code></pre>
         </article>
@@ -275,8 +275,8 @@
         <article class="panel" aria-labelledby="live-endpoints-heading">
           <div class="panel-header">
             <div>
-              <h2 id="live-endpoints-heading">12 Live Non-Stub Endpoints Hosted by This Worker</h2>
-              <p class="panel-sub">Zero <code>/demo/*</code> placeholders: every linked API (<code>/api/audit</code>, <code>/api/skills/query</code>, <code>/api/mcp</code>, <code>/api/openapi.json</code>) executes live.</p>
+              <h2 id="live-endpoints-heading">12 Live Discovery Endpoints on This Worker</h2>
+              <p class="panel-sub">Every linked API (<code>/api/audit</code>, <code>/api/skills/query</code>, <code>/api/mcp</code>, <code>/api/openapi.json</code>) responds live with zero placeholder routes.</p>
             </div>
           </div>
           <div id="live-endpoint-list" class="endpoint-chip-grid" role="list"></div>
@@ -285,8 +285,8 @@
         <article class="panel" aria-labelledby="http-query-heading">
           <div class="panel-header">
             <div>
-              <h2 id="http-query-heading">Live HTTP <code>QUERY</code> Method Workbench (<code>/api/skills/query</code>)</h2>
-              <p class="panel-sub">Send a safe HTTP <code>QUERY</code> request with a filter body (or compare <code>GET</code> / unsupported <code>DELETE</code> 405).</p>
+              <h2 id="http-query-heading">HTTP <code>QUERY</code> Filter &amp; SSRF Guard (<code>/api/skills/query</code>)</h2>
+              <p class="panel-sub">Send a safe read-only HTTP <code>QUERY</code> request with a JSON filter body, or compare <code>GET</code> and rejected <code>DELETE</code> calls.</p>
             </div>
           </div>
           <form id="query-form" class="form-grid">
@@ -332,43 +332,43 @@
     <figure class="diagram-card" aria-labelledby="arch-title">
       <div class="arch-head">
         <span class="arch-kicker">Architecture</span>
-        <span id="arch-title" class="arch-heading">Persistent SQLite Durable Object key store + SSRF-hardened WebCrypto discovery auditor</span>
+        <span id="arch-title" class="arch-heading">How discovery files, persistent signing keys, and the SSRF-safe auditor fit together</span>
       </div>
 
       <div class="arch-origin-zone">
-        <div class="arch-zone-label">Cloudflare Worker Runtime · Zero isolate-local key drift · Zero stub /demo/* routes</div>
+        <div class="arch-zone-label">Cloudflare Worker Runtime · Stable Ed25519 signing key · Live discovery routes</div>
         <div class="arch-flow">
           <section class="arch-node arch-node-client" aria-label="Agent or Browser Caller">
-            <span class="arch-node-tag">Caller</span>
-            <h3 class="arch-node-title">Agent / Browser Workbench</h3>
+            <span class="arch-node-tag">1. Caller</span>
+            <h3 class="arch-node-title">Agent or Browser Tab</h3>
             <code class="arch-code-pill">POST /api/audit · QUERY /api/skills/query</code>
             <ul class="arch-bullets">
-              <li>Audits <code>self</code>, 5 local broken fixtures, or public <code>https://</code> origins</li>
-              <li>Runs independent browser WebCrypto verification via <code>public/lib/verify-crypto.js</code></li>
+              <li>Audits <code>self</code>, 5 broken fixtures, or any public <code>https://</code> site</li>
+              <li>Re-verifies signatures locally via <code>public/lib/verify-crypto.js</code></li>
             </ul>
           </section>
 
           <div class="arch-connector" aria-hidden="true">
-            <span class="arch-edge-label">HTTPS / In-Process</span>
+            <span class="arch-edge-label">HTTPS Request</span>
             <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
               <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </div>
 
           <section class="arch-node arch-node-broker" aria-label="Edge Worker and Auditor">
-            <span class="arch-node-tag">Worker + SSRF Gate</span>
-            <h3 class="arch-node-title">Discovery Router &amp; Auditor <code class="arch-inline-file">src/worker.ts</code></h3>
+            <span class="arch-node-tag">2. Worker + SSRF Gate</span>
+            <h3 class="arch-node-title">Discovery Auditor <code class="arch-inline-file">src/worker.ts</code></h3>
             <ol class="arch-steps">
-              <li><code>validateExternalAuditUrl()</code> blocks private IPs, IPv6, non-HTTPS, and non-443 ports</li>
-              <li><code>safeFetchWithRedirects()</code> enforces manual hops, loop detection, and 128 KiB body cap</li>
-              <li><code>verifyRfc9421Response()</code> checks Ed25519 <code>Signature</code> + RFC 9530 <code>Content-Digest</code></li>
-              <li><code>computeSha256Hex()</code> verifies <code>SKILL.md</code> bytes against <code>agent-skills/index.json</code></li>
+              <li>Blocks private IPs, IPv6 literals, non-HTTPS URLs, and non-443 ports</li>
+              <li>Follows redirects manually with loop checks and a 128 KiB body cap</li>
+              <li>Verifies Ed25519 <code>Signature</code> and <code>Content-Digest</code> headers</li>
+              <li>Matches <code>SKILL.md</code> SHA-256 bytes against <code>agent-skills/index.json</code></li>
             </ol>
-            <p class="arch-footnote">Serves all 12 live discovery paths, <code>/SKILL.md</code>, <code>/api/mcp</code>, and 5 fault fixtures under <code>/fixtures/*</code>.</p>
+            <p class="arch-footnote">Also serves all 12 live discovery files, <code>/SKILL.md</code>, <code>/api/mcp</code>, and 5 broken routes under <code>/fixtures/*</code>.</p>
           </section>
 
           <div class="arch-connector" aria-hidden="true">
-            <span class="arch-edge-label">SQLite DO + Verify</span>
+            <span class="arch-edge-label">Key &amp; Verdict</span>
             <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
               <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
@@ -376,9 +376,9 @@
 
           <div class="arch-outcomes" aria-label="Key store and audit outcomes">
             <section class="arch-node arch-node-allow" aria-label="Persistent Ed25519 Key Store">
-              <span class="arch-status arch-status-allow">SQLite DO Key</span>
+              <span class="arch-status arch-status-allow">SQLite Key Store</span>
               <h3 class="arch-node-title"><code>WellKnownKeyStore</code></h3>
-              <code class="arch-code-pill arch-code-allow">well_known_keys (Ed25519 JWK)</code>
+              <code class="arch-code-pill arch-code-allow">One stable Ed25519 keypair in SQLite</code>
               <div class="arch-chip-row" aria-label="Signed endpoints">
                 <span class="arch-chip">RFC 9421 Ed25519</span>
                 <span class="arch-chip">RFC 7638 kid</span>
@@ -388,9 +388,9 @@
 
             <section class="arch-node arch-node-deny" aria-label="Fail-Closed Audit Detectors">
               <span class="arch-status arch-status-deny">FAIL CLOSED</span>
-              <h3 class="arch-node-title">Detected Fault Classes</h3>
+              <h3 class="arch-node-title">Caught Fault Codes</h3>
               <code class="arch-code-pill arch-code-deny">SOFT_404 · BAD_DIGEST · BAD_SIG · BAD_MIME · REDIRECT_LOOP</code>
-              <p class="arch-note">Private IP targets and private redirect hops reject immediately with HTTP 400 / <code>SSRF_REDIRECT_BLOCKED</code>.</p>
+              <p class="arch-note">Private IP targets and unsafe redirect hops reject immediately with HTTP 400 or <code>SSRF_REDIRECT_BLOCKED</code>.</p>
             </section>
           </div>
         </div>
@@ -398,16 +398,16 @@
 
       <section class="arch-worker-bar" aria-label="Shared WebCrypto verification module">
         <div class="arch-worker-head">
-          <h3 class="arch-worker-title">Shared WebCrypto Verifier <code class="arch-inline-file">public/lib/verify-crypto.js</code></h3>
-          <span class="arch-worker-badge">Isomorphic WebCrypto</span>
+          <h3 class="arch-worker-title">Shared Browser &amp; Worker Verifier <code class="arch-inline-file">public/lib/verify-crypto.js</code></h3>
+          <span class="arch-worker-badge">Same Code Everywhere</span>
         </div>
         <p class="arch-worker-desc">
-          Runs identically inside Cloudflare Workers, Node.js tests, and the browser tab so visitors can independently verify <code>/.well-known/http-message-signatures-directory</code> and <code>/SKILL.md</code> without trusting server assertions.
+          The same WebCrypto module runs in Cloudflare Workers, Node.js tests, and your browser tab so you can independently verify signatures and <code>SKILL.md</code> hashes without trusting server output.
         </p>
       </section>
 
       <figcaption>
-        Durable Object SQLite storage eliminates isolate-local Ed25519 key rotation, while shared WebCrypto verification validates signatures, body digests, MIME types, and redirect safety on every audit.
+        Storing the Ed25519 key in a SQLite Durable Object prevents signature drift across Worker restarts, while shared WebCrypto code validates every signature, digest, MIME type, and redirect hop.
       </figcaption>
     </figure>
 
@@ -495,6 +495,36 @@ const valid = await crypto.subtle.verify(
         </div>
       </div>
     </section>
+
+    <details class="glossary-panel">
+      <summary>Key terms &amp; further reading</summary>
+      <dl class="glossary-list">
+        <div class="glossary-item">
+          <dt><a href="https://www.rfc-editor.org/rfc/rfc8615" target="_blank" rel="noopener noreferrer">RFC 8615 <code>/.well-known/</code></a></dt>
+          <dd>Standard URL prefix where websites publish site-wide machine-readable metadata files without colliding with application routes.</dd>
+        </div>
+        <div class="glossary-item">
+          <dt><a href="https://datatracker.ietf.org/doc/draft-meunier-http-message-signatures-directory/" target="_blank" rel="noopener noreferrer">RFC 9421 Bot Auth Directory</a></dt>
+          <dd>A signed JSON key directory at <code>/.well-known/http-message-signatures-directory</code> used to verify <a href="https://www.rfc-editor.org/rfc/rfc9421" target="_blank" rel="noopener noreferrer">RFC 9421</a> HTTP signatures.</dd>
+        </div>
+        <div class="glossary-item">
+          <dt><a href="https://www.rfc-editor.org/rfc/rfc9728" target="_blank" rel="noopener noreferrer">OAuth Protected Resource Metadata (RFC 9728)</a></dt>
+          <dd>A discovery JSON document telling automated clients which OAuth authorization server and scopes govern an API.</dd>
+        </div>
+        <div class="glossary-item">
+          <dt><a href="https://datatracker.ietf.org/wg/aipref/about/" target="_blank" rel="noopener noreferrer">IETF <code>aipref</code> (<code>Content-Usage</code>)</a></dt>
+          <dd>An IETF standard vocabulary for declaring how automated crawlers and AI systems may train on or index published web content.</dd>
+        </div>
+        <div class="glossary-item">
+          <dt><a href="https://datatracker.ietf.org/doc/draft-ietf-httpbis-safe-method-w-body/" target="_blank" rel="noopener noreferrer">HTTP <code>QUERY</code> Method</a></dt>
+          <dd>A draft safe, idempotent HTTP method that sends structured filter payloads in the request body instead of stuffing long strings into URLs.</dd>
+        </div>
+        <div class="glossary-item">
+          <dt><a href="https://developers.cloudflare.com/durable-objects/" target="_blank" rel="noopener noreferrer">Cloudflare Durable Objects</a></dt>
+          <dd>Single-writer edge compute objects with embedded SQLite storage that keep signing keys and state consistent across Worker restarts.</dd>
+        </div>
+      </dl>
+    </details>
   </main>
 
   <footer class="site-footer">
