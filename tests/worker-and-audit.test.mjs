@@ -493,7 +493,7 @@ describe("Security headers, wrangler config, DOM/SVG/CSP & tone hygiene", () => 
     assert.equal(/<text\b/i.test(diagramMatch[0]), false, "SVG must not contain <text>");
     assert.equal(/\sstyle=/i.test(diagramMatch[0]), false, "Diagram must not use inline style");
     assert.match(css, /container:\s*arch-diagram\s*\/\s*inline-size/);
-    assert.match(css, /@container\s+arch-diagram\s*\(min-width:\s*880px\)/);
+    assert.match(css, /@container\s+arch-diagram\s*\(min-width:\s*960px\)/);
 
     // Embed mode & dark tokens & rel="noopener noreferrer"
     assert.match(css, /#1c1a17/);
